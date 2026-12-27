@@ -67,10 +67,10 @@ Different Govee models speak different BLE protocols. The integration detects wh
 | Protocol | Models |
 |---|---|
 | Plain | H705A, H70B1, H7092 (other models are detected automatically) |
-| Encrypted v1 | H7093, H6095, H619D |
+| Encrypted v1 | H7093, H6095, H619D, R16D0 |
 | Encrypted v2 (AES-GCM) | H3501 |
 
-Lights with segments (H6053, H6072, H6102, H6199, H70B1, H6095, H7092, H619D) get one entity per segment. **BLE segment control is new and unverified on real hardware**: the packet format and the default of 15 segments per model are assumptions. If a segment lights the wrong place or your model has a different count, please open an issue. Segment state is optimistic, because neither BLE nor the cloud API reports it back.
+Lights with segments (H6053, H6072, H6102, H6199, H70B1, H6095, H7092, H619D, R16D0) get one entity per segment. BLE segment control is confirmed on the R16D0 (7 segments). **On the other models it is new and unverified on real hardware**: the packet format and the default of 15 segments are assumptions. If a segment lights the wrong place or your model has a different count, please open an issue. Segment state is optimistic, because neither BLE nor the cloud API reports it back.
 
 ---
 

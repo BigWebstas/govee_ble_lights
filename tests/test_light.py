@@ -596,7 +596,7 @@ async def test_ble_segment_writes_through_parent(ble):
 
 
 async def test_setup_adds_segments_only_for_segmented_ble_models(monkeypatch):
-    for model, expected in (("H70B1", 1 + 15), ("H705A", 1)):
+    for model, expected in (("H70B1", 1 + 15), ("R16D0", 1 + 7), ("H705A", 1)):
         hub = MagicMock(address="AA:BB:CC:DD:EE:FF", devices=None)
         entry = MagicMock(entry_id="e", data={"model": model})
         hass = MagicMock(data={light.DOMAIN: {"e": hub}}, async_add_executor_job=AsyncMock())
@@ -1093,14 +1093,35 @@ async def test_h6095_scene_activation_proceeds_immediately_on_a3_ack(ble, monkey
 def test_all_available_ble_models_load_from_compressed_catalog():
     from custom_components.govee_ble_lights.config_flow import _AVAILABLE_MODELS
 
-    assert len(_AVAILABLE_MODELS) == 81
-    assert {"H6095", "H3501", "H7093", "H70B1", "H6199", "H6102"} <= set(_AVAILABLE_MODELS)
+    assert len(_AVAILABLE_MODELS) == 82
+    assert {"H6095", "H3501", "H7093", "H70B1", "H6199", "H6102", "R16D0"} <= set(_AVAILABLE_MODELS)
     for model in _AVAILABLE_MODELS:
         catalog = light._read_catalog(model)
         assert catalog["data"]["categories"]
 
 
-@pytest.mark.parametrize(("model", "name"), [("H3501", "Rainbow"), ("H7093", "Aurora")])
+def test_r16d0_code_only_scene_sends_just_the_activation():
+    light_ = object.__new__(GoveeBLEControlMixin)
+    light_._model = "R16D0"
+    light_._is_segmented = True
+
+    power, activate = light_._build_ble_on_commands(effect="Fireworks")
+
+    assert bytes(power)[:3] == b"\x33\x01\x01"
+    assert bytes(activate)[:6] == b"\x33\x05\x04\x29\x00\x00"
+
+
+def test_code_only_scenes_are_listed_only_for_confirmed_models():
+    def effects(model):
+        light_ = object.__new__(GoveeBLEControlMixin)
+        light_._model = model
+        return light_._local_ble_effect_list()
+
+    # Same catalog (R16D0 is an alias of H6076), so the difference is exactly the code-only scenes.
+    assert len(effects("R16D0")) == len(effects("H6076")) + 9
+
+
+@pytest.mark.parametrize(("model", "name"), [("H3501", "Rainbow"), ("H7093", "Aurora"), ("R16D0", "Aurora")])
 def test_scene_upload_is_followed_by_activation(model, name):
     light_ = object.__new__(GoveeBLEControlMixin)
     light_._model = model

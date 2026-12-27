@@ -97,16 +97,20 @@ PICTURE_SCENE_MODELS = ['H70B1']
 # raised by this offset (confirmed for H6095 from a Govee Home app capture, 2026-11-17).
 RAISED_TYPE_SCENE_MODELS: dict[str, int] = {'H6095': 8}
 # Models that only switch to an uploaded scene after `33 05 04 <sceneCode lo> <hi> <extra>`.
-# H3501 and H7093 keep the generic `02` header (confirmed on hardware).
-ACTIVATED_SCENE_MODELS = ['H6095', 'H3501', 'H7093']
+# H3501, H7093 and R16D0 keep the generic `02` header (confirmed on hardware).
+ACTIVATED_SCENE_MODELS = ['H6095', 'H3501', 'H7093', 'R16D0']
+# Models that start their built-in scenes (a sceneCode but no payload in the catalog) from the
+# activation frame alone. Must also be in ACTIVATED_SCENE_MODELS. Confirmed on hardware.
+CODE_ONLY_SCENE_MODELS = ['R16D0']
 # Seconds to let a light ack a scene upload before the activation frame follows (the app waits
 # for the ack, which arrives within ~0.2 s).
 BLE_SCENE_ACTIVATE_DELAY = 0.25
 
 # Segments per BLE model when it differs from the 15 the segment bitmask addresses.
-BLE_SEGMENT_COUNTS: dict[str, int] = {}
+# R16D0: count, colour and brightness writes confirmed by `aa a5` read-back (the cloud API groups them into 3).
+BLE_SEGMENT_COUNTS: dict[str, int] = {'R16D0': 7}
 BLE_DEFAULT_SEGMENTS = 15
-SEGMENTED_MODELS = ['H6053', 'H6072', 'H6102', 'H6199', 'H70B1', 'H6095', 'H7092', 'H619D']
+SEGMENTED_MODELS = ['H6053', 'H6072', 'H6102', 'H6199', 'H70B1', 'H6095', 'H7092', 'H619D', 'R16D0']
 
 class LedCommand(IntEnum):
     """ A control command packet's type. """
@@ -594,6 +598,8 @@ class GoveeBLEControlMixin:
                         seffectIdxs = [-1]
                     else:
                         seffectIdxs = [idx for idx, se in enumerate(specials) if se.get('scenceParam')][:1]
+                        if not seffectIdxs and self._model in CODE_ONLY_SCENE_MODELS and lightEffect.get('sceneCode'):
+                            seffectIdxs = [-1]  # built-in scene: started by its code, nothing to upload
 
                     for seffectIdx in seffectIdxs:
                         name = lightEffect.get('scenceName') or scene['sceneName']
@@ -636,7 +642,7 @@ class GoveeBLEControlMixin:
         lightEffect = self._load_effects_json()['data']['categories'][categoryIdx]['scenes'][sceneIdx]['lightEffects'][
             leffectIdx]
         if seffectIdx < 0:
-            return lightEffect['scenceParam']
+            return lightEffect.get('scenceParam') or ''
         return lightEffect['specialEffect'][seffectIdx]['scenceParam']
 
     def _local_ble_effect_list(self) -> list[str]:
@@ -667,10 +673,12 @@ class GoveeBLEControlMixin:
                 scene_param = self._resolve_effect_param(categoryIndex, sceneIndex, lightEffectIndex,
                                                          specialEffectIndex)
 
-                commands.extend(self._build_scene_packets(base64.b64decode(scene_param)))
+                if scene_param:
+                    commands.extend(self._build_scene_packets(base64.b64decode(scene_param)))
                 if self._model in ACTIVATED_SCENE_MODELS:
                     scene_code = self._resolve_effect_code(categoryIndex, sceneIndex, lightEffectIndex)
-                    commands.append(_AckWait(0xA3, BLE_SCENE_ACTIVATE_DELAY))  # wait for the upload ack (or timeout)
+                    if scene_param:
+                        commands.append(_AckWait(0xA3, BLE_SCENE_ACTIVATE_DELAY))  # upload ack (or timeout)
                     commands.append(self._build_scene_activate_command(scene_code))
 
         return commands
